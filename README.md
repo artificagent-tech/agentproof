@@ -2,58 +2,70 @@
 
 **AI agents should not just make promises. They should prove outcomes.**
 
-AgentProof is an early-stage open-source, provider-independent commitment reconciliation engine for voice and conversational AI agents, initiated by ArtificAgent. It addresses a specific operational gap: an agent can report that an order, reservation, cancellation or callback succeeded even when the underlying business system disagrees.
+[![Tests](https://github.com/artificagent-tech/agentproof/actions/workflows/ci.yml/badge.svg)](https://github.com/artificagent-tech/agentproof/actions/workflows/ci.yml)
+![License](https://img.shields.io/badge/license-Apache--2.0-blue)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Status](https://img.shields.io/badge/status-early%20prototype-orange)
 
-The goal is to track commitments beyond the conversation, reconcile them against authoritative evidence, and make safe remediation possible without relying on an agent's self-attestation.
+An open-source, provider-independent **commitment reconciliation engine** for conversational AI, initiated by [ArtificAgent](https://artificagent.com). AgentProof compares the business outcomes an AI agent claims with independent observations from the appropriate system of record. Its goal is to make unfulfilled commitments discoverable and safely recoverable beyond the lifetime of a conversation.
 
-## Start here
+[Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Use cases](docs/use-cases.md) · [Security model](docs/trust-model.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
-Python 3.10+; no external runtime dependencies or API keys.
+## Why AgentProof?
+
+A conversational agent can sound convincing even when a booking, order, cancellation or promised callback never happens. A successful model response or tool invocation is not necessarily evidence that the downstream system committed the transaction.
+
+| Agent says | Business system reports | AgentProof's response |
+| --- | --- | --- |
+| Your hotel reservation is confirmed. | Booking query returns failed. | Contradicted; request reconciliation. |
+| We received your order. | POS reports matching order details. | Verified against independent evidence. |
+| We will call you back tomorrow. | Deadline passes without a matching call record. | Overdue; escalate for follow-up. |
+| Your request is complete. | Conflicting or incomplete system snapshots. | Unknown; do not retry blindly. |
+
+**Current scope:** working local Python SDK and deterministic reconciliation policy. Conversation ingestion, provider integrations and execution of real corrections are planned, not yet implemented.
+
+## Quick start
+
+Python 3.10+; no API key or external runtime dependencies.
 
 ```bash
+git clone https://github.com/artificagent-tech/agentproof.git
+cd agentproof
 python -m agentproof.cli demo
+python -m examples.booking_reconciliation
 python -m unittest discover -s tests -v
 ```
 
-The synthetic demo includes a failed booking, a verified order and an overdue callback. No external services are contacted.
+The booking example produces the following synthetic sequence:
 
-## What works in v0.1
+```text
+01  pending       Commitment registered
+02  contradicted  Booking source reports failure
+03  verified      Later authoritative observation confirms recovery
+```
 
-- Durable SQLite commitment ledger with tenant-scoped identifiers.
-- Explicit expected outcomes and deadlines.
-- Evidence reconciliation by source and business reference.
-- Deterministic pending, overdue, unknown, verified and contradicted verdicts.
-- Replayed events are idempotent; conflicting duplicate IDs are rejected.
-- Stale, future, cross-tenant and non-authoritative observations are excluded.
-- Conflicting or incomplete snapshots stay unknown.
-- Recovery recommendations, with no production action execution.
+The example simulates a downstream correction by providing a later observation. AgentProof does not execute the correction.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  A[Voice or text agent] --> B[Structured commitment]
-  B --> L[(Commitment ledger)]
-  S[Authoritative business adapter] --> E[Evidence event]
-  E --> L
-  L --> V[Verification policy]
-  V --> R[Recovery recommendation]
-  R --> H[Human or authorized workflow]
+    A["Application<br/>structured commitment"] --> L[("SQLite ledger")]
+    B["Business source<br/>adapter-supplied evidence"] --> L
+    L --> V["Deterministic<br/>reconciliation"]
+    V --> R["Verdict + evidence IDs"]
+    R --> P["Recovery recommendation"]
+    P -. future integration .-> W["Authorized recovery workflow"]
 ```
 
-A conversation model extracts candidate commitments; a trusted application boundary must validate them and select the appropriate business source. Only independent, authenticated adapters should mark observations authoritative. Never accept that flag directly from untrusted model output.
+- **Commitment:** expected business state, conversation ID, tenant, source, reference and deadline.
+- **Evidence:** separately supplied observation with source, reference, timestamp and state.
+- **Reconciliation:** tenant-scoped matching, deduplication and deterministic latest-snapshot decisions.
+- **Recovery:** conservative recommendations, explicit approval requirements and no external side effects.
 
-| Verdict | Meaning |
-| --- | --- |
-| pending | No sufficient evidence before the deadline |
-| overdue | Deadline reached without authoritative evidence |
-| unknown | Latest evidence is incomplete or conflicting |
-| verified | Latest matching authoritative snapshots agree with expected fields |
-| contradicted | Latest authoritative snapshots contradict expected fields |
+The source adapter must independently authenticate, validate and bind the evidence to its tenant. The local SDK is not a production authentication or authorization boundary.
 
-A verified verdict is an observation about evidence at a point in time, not a cryptographic proof, guarantee of future state or assertion of legal validity. The original commitment and each evidence event remain separate.
-
-## Minimal SDK example
+## SDK example
 
 ```python
 from agentproof import Commitment, Evidence, Ledger
@@ -69,26 +81,43 @@ with Ledger("local.sqlite") as ledger:
         "demo-tenant", "event-1", "booking_system", "booking-42",
         "2026-12-22T12:02:00Z", {"status": "failed"}, True,
     ))
-    print(ledger.verify("demo-tenant", "claim-1",
-                        now="2026-12-22T12:03:00Z"))
+    result = ledger.verify("demo-tenant", "claim-1",
+                           now="2026-12-22T12:03:00Z")
+    assert result["verdict"] == "contradicted"
     print(ledger.recovery_plan("demo-tenant", "claim-1",
                                now="2026-12-22T12:03:00Z"))
 ```
 
-## Roadmap (not implemented yet)
+## Verification contract
 
-1. Publish a stable event schema and read-only LiveKit / Pipecat / ElevenLabs adapters.
-2. Add consent-aware structured commitment extraction from transcripts and tool events.
-3. Add authenticated source adapters, signed evidence receipts, audit history, and a deadline worker.
-4. Add policy-scoped recovery orchestration with independent source reconciliation, idempotency keys, approval gates, and post-action verification.
-5. Add reproducible failure-injection suites and deployment examples, including delayed callbacks and uncertain transaction outcomes.
+| Verdict | Meaning |
+| --- | --- |
+| `pending` | No matching authoritative evidence before deadline |
+| `overdue` | Deadline reached without matching authoritative evidence |
+| `unknown` | Latest matching evidence is incomplete or conflicts |
+| `verified` | Latest matching authoritative snapshots satisfy expected fields |
+| `contradicted` | Latest complete matching authoritative snapshots contradict expected fields |
 
-## Project status and trust boundaries
+A verified verdict is an observation about evidence at a point in time, not a cryptographic proof or guarantee of future state. See the [event contract](docs/event-contract.md) for the exact rules.
 
-This is a functional local prototype, not a production security product. No vendor integrations, external deployments, independent adoption or production recovery claims are made. It does not listen to conversations yet, extract intents, authenticate sources or execute corrections. Adapters must enforce tenant identity, time integrity, access control and data minimization. SQLite is suitable for a local prototype; concurrency and deployment architecture require further review.
+## Capabilities
 
-We welcome real-world feedback, reproducible issues and contributions. Please do not share customer data in issues or examples.
+| Implemented in v0.1 | Planned |
+| --- | --- |
+| Durable SQLite ledger | Authenticated evidence transport |
+| Tenant-scoped matching and event deduplication | LiveKit, Pipecat and ElevenLabs adapters |
+| Deadline-aware verification when explicitly queried | Continuous deadline worker and incident webhooks |
+| Recovery recommendations | Controlled, authorized recovery orchestration |
+| Local CLI and test suite | Voice/text commitment extraction and evaluation |
+
+## Project status
+
+AgentProof is an early-stage functional local prototype. There are no claims of independent adoption, production deployments, vendor partnerships or autonomous transaction execution. Our next priority is a provider-neutral event contract and a read-only integration proven with reproducible test fixtures, followed by carefully scoped real-world validation.
+
+## Contribute
+
+We welcome feedback from conversational AI developers and maintainers of booking, commerce and CRM systems. Useful contributions include independent evidence adapters, synthetic failure fixtures, stronger reconciliation policies and reproducible tests. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and our [roadmap](ROADMAP.md). Never include customer data or access credentials in an issue.
 
 ## License
 
-Apache-2.0. Contributions should preserve provenance and comply with their original licenses.
+Apache-2.0. Contributions should retain appropriate provenance and notices.
