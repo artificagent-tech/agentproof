@@ -11,12 +11,14 @@ The project is intentionally scoped to evidence-based business outcome reconcili
 - [x] Recommendation-only recovery plans
 - [x] Synthetic examples and automated tests
 
-## v0.2 — Read-only integration (planned)
+## v0.2 — Read-only integration (prototype implemented; pilot pending)
 
-- [ ] Versioned event schema and validation tools
-- [ ] First read-only conversation adapter (LiveKit)
-- [ ] Mock booking/source integration with reproducible fixtures
-- [ ] Authenticated source identity and tenant binding
+- [x] Signed evidence v1 schema and validation helper
+- [x] LiveKit event listener and host-supplied commitment extractor (fixture-tested)
+- [x] Mock booking/source integration with reproducible fixtures
+- [x] Source/tenant-scoped HMAC evidence ingress helper
+- [ ] Authenticated network ingress and production key management
+- [ ] Real LiveKit session and downstream business-source pilot
 - [ ] Explicit occurrence-time vs observation-time semantics
 
 Acceptance: a developer can reproduce a contradictory commitment from a provider event and an independent business-system response without a live customer account.

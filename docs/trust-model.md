@@ -1,6 +1,6 @@
 # Trust model and safety boundary
 
-AgentProof v0.1 is a library prototype, not a network service or authorization boundary. Its host supplies the tenant identity, structured commitment and source evidence.
+AgentProof v0.2 is a library prototype, not a network service or authorization boundary. Its host supplies the tenant identity, structured commitment and source evidence.
 
 | Threat or failure | Current behavior | Required production control |
 | --- | --- | --- |
@@ -12,6 +12,6 @@ AgentProof v0.1 is a library prototype, not a network service or authorization b
 | Uncertain execution | Recommendation only; never executes | Source transaction reconciliation and idempotent action binding |
 | Private conversation data | Example uses synthetic data only | Consent, retention, redaction, encryption and access policy |
 
-Known limitations: this local SQLite database does not implement row-level access control, authenticated evidence, signing, encrypted storage, a distributed worker or audit integrity controls. Do not expose the SDK to untrusted callers without a suitable authorization layer. Do not treat a calculated verdict as sufficient authority to charge, cancel, refund or disclose information.
+The optional signed evidence helper verifies scoped HMAC envelopes before storage; direct SDK calls still rely on trusted hosts. Known limitations: this local SQLite database does not implement row-level access control, encrypted storage, a distributed worker or audit integrity controls. Do not expose the SDK to untrusted callers without a suitable authorization layer. Do not treat a calculated verdict as sufficient authority to charge, cancel, refund or disclose information.
 
 See SECURITY.md for vulnerability reporting.

@@ -22,7 +22,7 @@ A conversational agent can sound convincing even when a booking, order, cancella
 | We will call you back tomorrow. | Deadline passes without a matching call record. | Overdue; escalate for follow-up. |
 | Your request is complete. | Conflicting or incomplete system snapshots. | Unknown; do not retry blindly. |
 
-**Current scope:** working local Python SDK and deterministic reconciliation policy. Conversation ingestion, provider integrations and execution of real corrections are planned, not yet implemented.
+**Current scope:** Python SDK and deterministic reconciliation policy, a fixture-tested LiveKit conversation adapter, and authenticated evidence envelopes. No live voice calls, production integration, autonomous correction or independent adoption have been verified.
 
 ## Quick start
 
@@ -33,6 +33,7 @@ git clone https://github.com/artificagent-tech/agentproof.git
 cd agentproof
 python -m agentproof.cli demo
 python -m examples.booking_reconciliation
+python -m examples.livekit_reconciliation
 python -m unittest discover -s tests -v
 ```
 
@@ -45,6 +46,12 @@ The booking example produces the following synthetic sequence:
 ```
 
 The example simulates a downstream correction by providing a later observation. AgentProof does not execute the correction.
+
+## LiveKit and evidence integrations
+
+- [LiveKit event adapter](docs/livekit-integration.md) — read-only registration via the documented session listener. Synthetic fixture tested; optional CI checks real SDK event models.
+- [Signed evidence v1](docs/signed-evidence.md) — HMAC-authenticated source/tenant-scoped ingress helper.
+- [Read-only pilot protocol](docs/pilot-validation.md) — concrete plan for measuring verified utility without exposing customer data.
 
 ## Architecture
 
@@ -102,17 +109,17 @@ A verified verdict is an observation about evidence at a point in time, not a cr
 
 ## Capabilities
 
-| Implemented in v0.1 | Planned |
+| Implemented in v0.2 | Planned |
 | --- | --- |
-| Durable SQLite ledger | Authenticated evidence transport |
-| Tenant-scoped matching and event deduplication | LiveKit, Pipecat and ElevenLabs adapters |
+| Durable SQLite ledger + signed evidence ingress helper | Production transport, key rotation and authorization |
+| Tenant-scoped matching, deduplication and LiveKit-shaped event adapter | Real session pilot, Pipecat and ElevenLabs adapters |
 | Deadline-aware verification when explicitly queried | Continuous deadline worker and incident webhooks |
 | Recovery recommendations | Controlled, authorized recovery orchestration |
 | Local CLI and test suite | Voice/text commitment extraction and evaluation |
 
 ## Project status
 
-AgentProof is an early-stage functional local prototype. There are no claims of independent adoption, production deployments, vendor partnerships or autonomous transaction execution. Our next priority is a provider-neutral event contract and a read-only integration proven with reproducible test fixtures, followed by carefully scoped real-world validation.
+AgentProof is an early-stage functional local prototype. There are no claims of independent adoption, production deployments, vendor partnerships or autonomous transaction execution. Our next priority is SDK contract validation and a carefully scoped real-world read-only pilot. The versioned signed evidence envelope and adapter have reproducible synthetic fixtures.
 
 ## Contribute
 

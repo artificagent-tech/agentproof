@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AgentProof signed evidence envelope v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "key_id", "tenant_id", "source", "event_id", "reference", "observed_at", "issued_at", "state"],
+  "properties": {
+    "version": {"const": "agentproof.evidence.v1"},
+    "key_id": {"type": "string", "minLength": 1},
+    "tenant_id": {"type": "string", "minLength": 1},
+    "source": {"type": "string", "minLength": 1},
+    "event_id": {"type": "string", "minLength": 1},
+    "reference": {"type": "string", "minLength": 1},
+    "observed_at": {"type": "string", "format": "date-time"},
+    "issued_at": {"type": "string", "format": "date-time"},
+    "state": {"type": "object"}
+  }
+}
