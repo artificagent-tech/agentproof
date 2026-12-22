@@ -6,3 +6,5 @@ build/
 dist/
 *.egg-info/
 .coverage
+agentproof-demo.html
+report.html

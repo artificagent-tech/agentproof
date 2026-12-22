@@ -23,9 +23,11 @@ The project is intentionally scoped to evidence-based business outcome reconcili
 
 Acceptance: a developer can reproduce a contradictory commitment from a provider event and an independent business-system response without a live customer account.
 
-## v0.3 — Durable follow-up (planned)
+## v0.3 — Durable follow-up (local prototype implemented)
 
-- [ ] Deadline worker and idempotent incident events
+- [x] Periodic local deadline worker and idempotent incident transitions
+- [x] Atomic local outbox with cursor-based consumption
+- [x] Read-only HTML report and reproducible outcome visual
 - [ ] Webhook notifications with deterministic IDs
 - [ ] Retention controls and documented operational constraints
 - [ ] More providers and authoritative system adapters

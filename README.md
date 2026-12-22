@@ -1,130 +1,145 @@
 # AgentProof
 
-**AI agents should not just make promises. They should prove outcomes.**
+**Verify the outcome, not the promise.**
 
 [![Tests](https://github.com/artificagent-tech/agentproof/actions/workflows/ci.yml/badge.svg)](https://github.com/artificagent-tech/agentproof/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-0.3.0-146d58)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![Status](https://img.shields.io/badge/status-early%20prototype-orange)
 
-An open-source, provider-independent **commitment reconciliation engine** for conversational AI, initiated by [ArtificAgent](https://artificagent.com). AgentProof compares the business outcomes an AI agent claims with independent observations from the appropriate system of record. Its goal is to make unfulfilled commitments discoverable and safely recoverable beyond the lifetime of a conversation.
+AgentProof is an open-source **business outcome verification and incident monitoring engine** for conversational AI. It checks what voice and chat agents promise against independent business-system evidence, detects mismatches and missed deadlines, and proposes safe recovery steps.
 
-[Quick start](#quick-start) · [Architecture](docs/architecture.md) · [Use cases](docs/use-cases.md) · [Security model](docs/trust-model.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+Initiated by [ArtificAgent](https://artificagent.com) · Early functional prototype · Provider-independent core
 
-## Why AgentProof?
+[Quickstart](#quickstart) · [LiveKit](docs/livekit-integration.md) · [Monitoring](docs/monitoring.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Contribute](CONTRIBUTING.md)
 
-A conversational agent can sound convincing even when a booking, order, cancellation or promised callback never happens. A successful model response or tool invocation is not necessarily evidence that the downstream system committed the transaction.
+![AgentProof's generated synthetic outcome summary showing six commitments, two verified, three needing attention, one pending, and a resolved appointment](docs/assets/outcome-summary.png)
 
-| Agent says | Business system reports | AgentProof's response |
+*This graphic is generated from the reproducible synthetic demo, not a production screenshot or usage metric. The local HTML report uses the same data.*
+
+## The problem
+
+An agent says a reservation is confirmed, but the booking system reports failure. A callback is promised, but no call record appears. An API returns success, but the promised business outcome has not occurred.
+
+A transcript or tool invocation alone cannot establish that a downstream business transaction committed.
+
+| Agent commitment | Independent evidence | AgentProof verdict |
 | --- | --- | --- |
-| Your hotel reservation is confirmed. | Booking query returns failed. | Contradicted; request reconciliation. |
-| We received your order. | POS reports matching order details. | Verified against independent evidence. |
-| We will call you back tomorrow. | Deadline passes without a matching call record. | Overdue; escalate for follow-up. |
-| Your request is complete. | Conflicting or incomplete system snapshots. | Unknown; do not retry blindly. |
+| "Your reservation is confirmed." | Booking source reports failure | **Contradicted** |
+| "We will call you back." | Deadline passes without matching evidence | **Overdue** |
+| "Your refund is complete." | Payment source returns incomplete data | **Unknown** |
+| "Your order has been accepted." | POS reports matching order details | **Verified** |
 
-**Current scope:** Python SDK and deterministic reconciliation policy, a fixture-tested LiveKit conversation adapter, and authenticated evidence envelopes. No live voice calls, production integration, autonomous correction or independent adoption have been verified.
+AgentProof turns these mismatches into durable incidents. An incident resolves only when applicable authoritative evidence satisfies the expected state.
 
-## Quick start
+## Quickstart
 
-Python 3.10+; no API key or external runtime dependencies.
+Python 3.10+. Core has no external runtime dependencies or API key.
 
 ```bash
 git clone https://github.com/artificagent-tech/agentproof.git
 cd agentproof
+python -m agentproof.cli demo-report --html agentproof-demo.html
+```
+
+Open `agentproof-demo.html` in your browser. The report is a self-contained local HTML file; no server, network calls or external customer data required.
+
+```bash
 python -m agentproof.cli demo
-python -m examples.booking_reconciliation
 python -m examples.livekit_reconciliation
 python -m unittest discover -s tests -v
 ```
 
-The booking example produces the following synthetic sequence:
+For an existing, authorized SQLite ledger:
 
-```text
-01  pending       Commitment registered
-02  contradicted  Booking source reports failure
-03  verified      Later authoritative observation confirms recovery
+```bash
+python -m agentproof.cli scan --db ledger.sqlite --tenant demo --html report.html
+python -m agentproof.cli watch --db ledger.sqlite --tenant demo --interval 15
+python -m agentproof.cli events --db ledger.sqlite --tenant demo --after 0
 ```
 
-The example simulates a downstream correction by providing a later observation. AgentProof does not execute the correction.
-
-## LiveKit and evidence integrations
-
-- [LiveKit event adapter](docs/livekit-integration.md) — read-only registration via the documented session listener. Synthetic fixture tested; optional CI checks real SDK event models.
-- [Signed evidence v1](docs/signed-evidence.md) — HMAC-authenticated source/tenant-scoped ingress helper.
-- [Read-only pilot protocol](docs/pilot-validation.md) — concrete plan for measuring verified utility without exposing customer data.
+The watch process performs periodic scans, including for commitments whose deadlines pass without new conversation events. Incident transitions persist across restarts in a local outbox; no network notification is sent automatically. See the [monitoring guide](docs/monitoring.md).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A["Application<br/>structured commitment"] --> L[("SQLite ledger")]
-    B["Business source<br/>adapter-supplied evidence"] --> L
-    L --> V["Deterministic<br/>reconciliation"]
-    V --> R["Verdict + evidence IDs"]
-    R --> P["Recovery recommendation"]
-    P -. future integration .-> W["Authorized recovery workflow"]
+    A["Voice / chat agent"] --> B["Host commitment extractor"]
+    B --> L[("SQLite ledger")]
+    C["Independent business system"] --> D["Scoped evidence gate"]
+    D --> L
+    L --> E["Deterministic reconciliation"]
+    E --> F["Periodic incident monitor"]
+    F --> O[("Durable incident outbox")]
+    F --> R["Read-only HTML report"]
+    O -. "Host integration" .-> H["Authorized operator"]
+    H -. "Future approved action" .-> C
 ```
 
-- **Commitment:** expected business state, conversation ID, tenant, source, reference and deadline.
-- **Evidence:** separately supplied observation with source, reference, timestamp and state.
-- **Reconciliation:** tenant-scoped matching, deduplication and deterministic latest-snapshot decisions.
-- **Recovery:** conservative recommendations, explicit approval requirements and no external side effects.
+| Layer | Implemented |
+| --- | --- |
+| **Capture** | Structured commitment SDK and LiveKit session event adapter (host supplies extraction) |
+| **Evidence** | Independent source matching, HMAC-authenticated scoped envelopes |
+| **Reconciliation** | Five deterministic verdicts, deadlines, conflict handling, evidence references |
+| **Monitoring** | Periodic tenant-local scans, atomic incident events, durable cursors |
+| **Operations** | CLI, read-only local report, recommendation-only recovery |
 
-The source adapter must independently authenticate, validate and bind the evidence to its tenant. The local SDK is not a production authentication or authorization boundary.
-
-## SDK example
+## Python SDK
 
 ```python
-from agentproof import Commitment, Evidence, Ledger
+from agentproof import Commitment, Evidence, Ledger, Monitor
 
 with Ledger("local.sqlite") as ledger:
     ledger.add(Commitment(
-        "demo-tenant", "claim-1", "conversation-1",
+        "demo", "claim-1", "conversation-1",
         "create_booking", "booking_system", "booking-42",
         {"status": "confirmed"},
         "2026-12-22T12:00:00Z", "2026-12-22T12:05:00Z",
     ))
     ledger.observe(Evidence(
-        "demo-tenant", "event-1", "booking_system", "booking-42",
+        "demo", "event-1", "booking_system", "booking-42",
         "2026-12-22T12:02:00Z", {"status": "failed"}, True,
     ))
-    result = ledger.verify("demo-tenant", "claim-1",
-                           now="2026-12-22T12:03:00Z")
-    assert result["verdict"] == "contradicted"
-    print(ledger.recovery_plan("demo-tenant", "claim-1",
-                               now="2026-12-22T12:03:00Z"))
+
+    monitor = Monitor(ledger)
+    scan = monitor.scan("demo", now="2026-12-22T12:03:00Z")
+    print(scan.commitments[0]["verdict"])  # contradicted
+    print(monitor.events("demo")[0]["kind"])  # opened
 ```
 
-## Verification contract
+Direct evidence ingestion assumes a trusted host. Use the [signed evidence gate](docs/signed-evidence.md) for authenticated envelopes.
+
+## Integration guides
+
+| Guide | What it covers |
+| --- | --- |
+| [LiveKit adapter](docs/livekit-integration.md) | Listening to session conversation events; synthetic fixtures and optional SDK contract tests |
+| [Incident monitor](docs/monitoring.md) | Watch loop, incident lifecycle, cursor-based consumption and report generation |
+| [Signed evidence protocol](docs/signed-evidence.md) | Source/tenant-scoped keys and versioned HMAC envelopes |
+| [Event contract](docs/event-contract.md) | Exact matching, evidence freshness and deterministic verdicts |
+| [Read-only pilot](docs/pilot-validation.md) | Evaluate utility with scoped, consent-aware integration |
+| [Use cases](docs/use-cases.md) | Booking, commerce, support and missed commitments |
+
+## Verification semantics
 
 | Verdict | Meaning |
 | --- | --- |
 | `pending` | No matching authoritative evidence before deadline |
 | `overdue` | Deadline reached without matching authoritative evidence |
 | `unknown` | Latest matching evidence is incomplete or conflicts |
-| `verified` | Latest matching authoritative snapshots satisfy expected fields |
+| `verified` | Latest matching authoritative snapshots satisfy all expected fields |
 | `contradicted` | Latest complete matching authoritative snapshots contradict expected fields |
 
-A verified verdict is an observation about evidence at a point in time, not a cryptographic proof or guarantee of future state. See the [event contract](docs/event-contract.md) for the exact rules.
-
-## Capabilities
-
-| Implemented in v0.2 | Planned |
-| --- | --- |
-| Durable SQLite ledger + signed evidence ingress helper | Production transport, key rotation and authorization |
-| Tenant-scoped matching, deduplication and LiveKit-shaped event adapter | Real session pilot, Pipecat and ElevenLabs adapters |
-| Deadline-aware verification when explicitly queried | Continuous deadline worker and incident webhooks |
-| Recovery recommendations | Controlled, authorized recovery orchestration |
-| Local CLI and test suite | Voice/text commitment extraction and evaluation |
+A verified verdict is an observation about evidence at a point in time, not a cryptographic guarantee of the transaction or its future state. The incident monitor recommends recovery; it deliberately does not retry, refund, cancel, modify or execute external operations.
 
 ## Project status
 
-AgentProof is an early-stage functional local prototype. There are no claims of independent adoption, production deployments, vendor partnerships or autonomous transaction execution. Our next priority is SDK contract validation and a carefully scoped real-world read-only pilot. The versioned signed evidence envelope and adapter have reproducible synthetic fixtures.
+v0.3.0 is a local functional prototype. Implemented code and synthetic workflows are tested. The LiveKit adapter has optional real SDK contract validation, but real voice sessions, live downstream systems, production operations and independent adoption have not yet been verified. Conversation extraction remains host-supplied. The next priority is a read-only pilot, broader adapters and robust production ingress/notification controls.
 
-## Contribute
+See [changelog](CHANGELOG.md) and [roadmap](ROADMAP.md) for version history and planned work.
 
-We welcome feedback from conversational AI developers and maintainers of booking, commerce and CRM systems. Useful contributions include independent evidence adapters, synthetic failure fixtures, stronger reconciliation policies and reproducible tests. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and our [roadmap](ROADMAP.md). Never include customer data or access credentials in an issue.
+## Contributing
 
-## License
+We welcome independent evidence adapters, reproducible failure cases, policy improvements and integration feedback. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Do not post customer information, credentials or raw conversation recordings in public issues.
 
-Apache-2.0. Contributions should retain appropriate provenance and notices.
+Apache-2.0 · [Security policy](SECURITY.md) · [Trust model](docs/trust-model.md)
